@@ -178,7 +178,7 @@ save_p1:
 
 apply_bot:
     ; --------------------------------------------------------------------------
-    ; 2. BOT AI WITH DYNAMIC SHOT VARIATION & TRACKING
+    ; 2. BOT AI WITH PREDICTIVE TRAJECTORY & DYNAMIC SHOT SELECTION
     ; --------------------------------------------------------------------------
     load r6, [p2_y]
     store [p2_old_y], r6
@@ -187,43 +187,47 @@ apply_bot:
     blez r1, move_ball          ; If ball moving away, bot doesn't track!
 
     load r1, [ball_x]
+    load r2, [ball_y]
+    load r4, [ball_dy]
     load r7, [difficulty]
 
     load r8, [bot_tick]
 
-    ; --- Difficulty 1: Easy ---
+    ; --- Difficulty 1: Easy (Pure Reactive, No Prediction) ---
     leti r9, 1
     bne  r7, r9, check_diff_2
     leti r5, 52                 ; Only track when ball is close
     blt  r1, r5, move_ball
     modi r8, r8, 3              ; Moves 1 out of 3 frames (sluggish)
     bnez r8, move_ball
+    mov  r7, r2                 ; Reactive: target is current ball_y
     bra  bot_track
 
 check_diff_2:
-    ; --- Difficulty 2: Normal ---
+    ; --- Difficulty 2: Normal (Predictive with Half-Speed Cap) ---
     leti r9, 2
     bne  r7, r9, check_diff_3
     leti r5, 35                 ; Half-court tracking
     blt  r1, r5, move_ball
     modi r8, r8, 2              ; Moves 1 out of 2 frames
     bnez r8, move_ball
+    call predict_landing        ; Returns predicted_y in r7!
     bra  bot_track
 
 check_diff_3:
-    ; --- Difficulty 3: Hard ---
+    ; --- Difficulty 3: Hard (Predictive Full Speed) ---
     leti r9, 3
     bne  r7, r9, check_diff_4
-    leti r5, 15                 ; Reacts almost immediately
+    leti r5, 15                 ; Full-court anticipation
     blt  r1, r5, move_ball
+    call predict_landing        ; Returns predicted_y in r7!
     bra  bot_track
 
 check_diff_4:
-    ; --- Difficulty 4: Very Hard ---
-    ; Full court tracking + moves every frame!
+    ; --- Difficulty 4: Very Hard (Instant Full-Court Predictive) ---
+    call predict_landing        ; Returns predicted_y in r7!
 
 bot_track:
-    load r7, [ball_y]
     load r9, [bot_target_offset] ; Dynamic hit point (1=top, 4=center, 7=bottom)
     add  r8, r6, r9              ; Target y = p2_y + bot_target_offset
     blt  r7, r8, bot_up
@@ -243,6 +247,51 @@ bot_down:
 
 save_bot:
     store [p2_y], r6
+
+    bra  move_ball
+
+; ==============================================================================
+; predict_landing: Simulates ball trajectory forward to x = 77 (AI paddle line)
+; Inputs:  r1 = ball_x, r2 = ball_y, r4 = ball_dy
+; Outputs: r7 = predicted landing Y at x = 77
+; ==============================================================================
+predict_landing:
+    push lr
+    push r11
+    push r12
+    push r5
+    push r8
+
+    mov  r11, r1                ; sim_x = ball_x
+    mov  r12, r2                ; sim_y = ball_y
+    mov  r5, r4                 ; sim_dy = ball_dy
+    beqz r5, pred_done          ; If dy == 0, predicted_y = current ball_y
+
+pred_loop:
+    leti r8, 77
+    bge  r11, r8, pred_done     ; Reached AI line x = 77!
+    addi r11, r11, 1            ; sim_x++
+    add  r12, r12, r5           ; sim_y += sim_dy
+
+    ; Wall bounce check (1 to 58)
+    leti r8, 1
+    ble  r12, r8, pred_bounce
+    leti r8, 58
+    bge  r12, r8, pred_bounce
+    bra  pred_loop
+
+pred_bounce:
+    sub  r5, r0, r5             ; Negate sim_dy
+    bra  pred_loop
+
+pred_done:
+    mov  r7, r12
+    pop  r8
+    pop  r5
+    pop  r12
+    pop  r11
+    pop  lr
+    ret
 
 move_ball:
     ; --------------------------------------------------------------------------
@@ -914,6 +963,11 @@ draw_pixel:
 ; ==============================================================================
 delay:
     load r10, [current_delay]
+    load r11, [ball_dy]
+    bnez r11, delay_loop        ; If dy != 0 (diagonal), use full delay
+    ; Horizontal speed normalization (scale delay to 70% so horizontal speed matches diagonal)
+    muli r10, r10, 7
+    divi r10, r10, 10
 delay_loop:
     subi r10, r10, 1
     bgtz r10, delay_loop
