@@ -268,20 +268,31 @@ predict_landing:
     beqz r5, pred_done          ; If dy == 0, predicted_y = current ball_y
 
 pred_loop:
-    leti r8, 77
-    bge  r11, r8, pred_done     ; Reached AI line x = 77!
+    leti r8, 76
+    bge  r11, r8, pred_done     ; Reached AI line x = 76!
     addi r11, r11, 1            ; sim_x++
     add  r12, r12, r5           ; sim_y += sim_dy
 
-    ; Wall bounce check (1 to 58)
+    ; Top wall check (playfield y in [1, 58])
     leti r8, 1
-    ble  r12, r8, pred_bounce
-    leti r8, 58
-    bge  r12, r8, pred_bounce
+    bgt  r12, r8, pred_check_bot
+    leti r12, 1                 ; Clamp sim_y to playfield
+    bltz r5, pred_bounce_top    ; Only bounce if moving UP
     bra  pred_loop
 
-pred_bounce:
-    sub  r5, r0, r5             ; Negate sim_dy
+pred_bounce_top:
+    leti r5, 1                  ; sim_dy = 1 (bounce DOWN)
+    bra  pred_loop
+
+pred_check_bot:
+    leti r8, 58
+    blt  r12, r8, pred_loop
+    leti r12, 58                ; Clamp sim_y to playfield
+    bgtz r5, pred_bounce_bot    ; Only bounce if moving DOWN
+    bra  pred_loop
+
+pred_bounce_bot:
+    subi r5, r0, 1              ; sim_dy = -1 (bounce UP)
     bra  pred_loop
 
 pred_done:
@@ -309,13 +320,25 @@ move_ball:
 
     ; Bounce Top / Bottom Walls (y <= 1 or y >= 58)
     leti r5, 1
-    ble  r2, r5, bounce_y
-    leti r5, 58
-    bge  r2, r5, bounce_y
+    bgt  r2, r5, check_wall_bottom
+    leti r2, 1                  ; Clamp ball inside playfield (preserves top border!)
+    bltz r4, bounce_down        ; Only bounce if moving UP
     bra  check_collisions
 
-bounce_y:
-    sub  r4, r0, r4             ; Negate ball_dy
+bounce_down:
+    leti r4, 1                  ; Move DOWN
+    store [ball_dy], r4
+    bra  check_collisions
+
+check_wall_bottom:
+    leti r5, 58
+    blt  r2, r5, check_collisions
+    leti r2, 58                 ; Clamp ball inside playfield (preserves bottom border!)
+    bgtz r4, bounce_up          ; Only bounce if moving DOWN
+    bra  check_collisions
+
+bounce_up:
+    subi r4, r0, 1              ; Move UP (-1)
     store [ball_dy], r4
 
 check_collisions:
