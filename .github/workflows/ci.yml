@@ -1,0 +1,83 @@
+name: SCAT 32-Bit RISC Assembly CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  assemble-and-simulate:
+    name: Assemble pong.asm & Execute 350k CPU Cycles
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Assemble pong.asm & Verify Binary Parity
+        run: |
+          python3 scat/asm.py pong.asm
+          git diff --exit-code pong.scat
+
+      - name: Headless Von Neumann CPU & MMIO Framebuffer Verification (350k Cycles)
+        run: |
+          python3 - << 'EOF'
+          import sys
+          sys.path.insert(0, "scat")
+          import cpu
+
+          rom = [int(line.strip(), 16) for line in open("pong.scat") if line.strip()]
+
+          class HeadlessBus:
+              def __init__(self):
+                  self.ram = {}
+                  for idx, word in enumerate(rom):
+                      base = idx * 4
+                      self.ram[base] = (word >> 24) & 0xFF
+                      self.ram[base + 1] = (word >> 16) & 0xFF
+                      self.ram[base + 2] = (word >> 8) & 0xFF
+                      self.ram[base + 3] = word & 0xFF
+                  self.vram = [0] * (80 * 60)
+                  self.vram_writes = 0
+
+              def read(self, addr, size):
+                  if 0 <= addr < 0x10000000:
+                      res = 0
+                      for i in range(size):
+                          res = (res << 8) | self.ram.get(addr + i, 0)
+                      return res
+                  if 0xB0000000 <= addr < 0xB0004B00:
+                      return self.vram[(addr - 0xB0000000) // 4]
+                  if 0xC0000000 <= addr < 0xC0000100:
+                      return 0
+                  return 0
+
+              def write(self, addr, data):
+                  if 0 <= addr < 0x10000000:
+                      self.ram[addr] = (data >> 24) & 0xFF
+                      self.ram[addr + 1] = (data >> 16) & 0xFF
+                      self.ram[addr + 2] = (data >> 8) & 0xFF
+                      self.ram[addr + 3] = data & 0xFF
+                  elif 0xB0000000 <= addr < 0xB0004B00:
+                      self.vram[(addr - 0xB0000000) // 4] = data
+                      self.vram_writes += 1
+                  else:
+                      raise AssertionError(f"Invalid bus write: 0x{addr:08x}")
+
+          bus = HeadlessBus()
+          proc = cpu.CPU(bus)
+          for _ in range(350000):
+              proc.step()
+
+          lit_pixels = sum(1 for px in bus.vram if px != 0)
+          p2_y = bus.read(0x20, 4)
+          print(f"Verified 350,000 cycles: SP=0x{proc.regs[13]:08x}, p2_y={p2_y}, lit_pixels={lit_pixels}, vram_writes={bus.vram_writes}")
+          assert proc.max_sp == 0x10000000, f"Unexpected stack base: 0x{proc.max_sp:08x}"
+          assert lit_pixels == 181, f"Expected 181 lit court/paddle/ball pixels, got {lit_pixels}"
+          assert p2_y != 25, "AI paddle did not track served ball!"
+          EOF

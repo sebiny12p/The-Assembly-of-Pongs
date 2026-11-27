@@ -2,6 +2,7 @@
 
 Classic Pong rebuilt from scratch in 100% pure 32-bit RISC Assembly. Featuring a First-to-3 championship system, paddle spin & aiming physics, minimalist LED HUD, 4 AI difficulty levels, dynamic rally acceleration, and flicker-free 60 FPS delta-rendering.
 
+[![SCAT RISC CI](https://github.com/sebiny12p/The-Assembly-of-Pongs/actions/workflows/ci.yml/badge.svg)](https://github.com/sebiny12p/The-Assembly-of-Pongs/actions/workflows/ci.yml)
 ![Language](https://img.shields.io/badge/Language-Assembly_(SCAT_RISC)-blue.svg)
 ![Architecture](https://img.shields.io/badge/Architecture-von_Neumann_32--bit-orange.svg)
 ![Display](https://img.shields.io/badge/Display-80x60_VRAM_MMIO-brightgreen.svg)
