@@ -5,7 +5,9 @@ Classic Pong rebuilt from scratch in 100% pure 32-bit RISC Assembly. Featuring a
 ![Language](https://img.shields.io/badge/Language-Assembly_(SCAT_RISC)-blue.svg)
 ![Architecture](https://img.shields.io/badge/Architecture-von_Neumann_32--bit-orange.svg)
 ![Display](https://img.shields.io/badge/Display-80x60_VRAM_MMIO-brightgreen.svg)
-![Platform](https://img.shields.io/badge/Platform-Windows_%7C_macOS_%7C_Linux-lightgrey.svg)
+![Platform](https://img.shields.io/badge/Platform-Browser_%7C_Windows_%7C_macOS_%7C_Linux-lightgrey.svg)
+
+> **▶ Play & Step Through the CPU Instantly in Your Browser:** [**Launch Live 32-Bit SCAT RISC Emulator & Register Debugger**](https://sebiny12p.github.io/Portfolio/play/assembly-pong/) *(executes the assembled `pong.scat` binary directly over MMIO VRAM with live `R0`–`R15` register & instruction inspection — zero install required!)*
 
 ---
 
