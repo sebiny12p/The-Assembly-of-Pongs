@@ -228,8 +228,39 @@ check_diff_4:
     call predict_landing        ; Returns predicted_y in r7!
 
 bot_track:
-    load r9, [bot_target_offset] ; Dynamic hit point (1=top, 4=center, 7=bottom)
-    add  r8, r6, r9              ; Target y = p2_y + bot_target_offset
+    load r9, [bot_target_offset] ; Dynamic hit point (1=top, 4=center, 8=bottom)
+
+    ; Hard (3) & Very Hard (4): break wall-clamp deadlocks and flat rallies
+    ; by angling away from walls and pushing stationary players diagonally.
+    load r5, [difficulty]
+    leti r8, 3
+    blt  r5, r8, bot_aim_ready
+
+    leti r8, 8
+    ble  r7, r8, bot_force_top_edge  ; Near top wall: move lower (offset=1) to slice diagonally
+    leti r8, 51
+    bge  r7, r8, bot_force_bot_edge  ; Near bottom wall: move higher (offset=8) to slice diagonally
+
+    load r5, [ball_dy]
+    bnez r5, bot_aim_ready           ; Already diagonal -> keep chosen shot
+    leti r8, 4
+    bne  r9, r8, bot_aim_ready       ; Already aiming an edge -> keep chosen shot
+
+    ; Flat horizontal ball in open court: slice away from player's current half
+    load r5, [p1_y]
+    leti r8, 25
+    blt  r5, r8, bot_force_bot_edge
+    bra  bot_force_top_edge
+
+bot_force_top_edge:
+    leti r9, 1                       ; Aim top edge (delta <= 2 -> diagonal UP)
+    bra  bot_aim_ready
+
+bot_force_bot_edge:
+    leti r9, 8                       ; Aim bottom edge (delta >= 7 -> diagonal DOWN)
+
+bot_aim_ready:
+    add  r8, r6, r9              ; Target y = p2_y + effective offset
     blt  r7, r8, bot_up
     bgt  r7, r8, bot_down
     bra  move_ball
@@ -391,6 +422,16 @@ save_p1_dy:
     load r9, [ball_y]
     muli r9, r9, 3
     add  r8, r8, r9
+    ; On Hard/Very Hard, if the player didn't move or ball is flat, only pick angled slices!
+    load r5, [difficulty]
+    leti r7, 3
+    blt  r5, r7, pick_bot_any3
+    beqz r4, pick_bot_angled
+    load r5, [p1_y]
+    load r7, [p1_old_y]
+    beq  r5, r7, pick_bot_angled
+
+pick_bot_any3:
     modi r8, r8, 3              ; 0, 1, or 2
     leti r9, 0
     beq  r8, r9, pick_bot_top
@@ -400,12 +441,17 @@ save_p1_dy:
     leti r9, 4
     bra  set_bot_offset
 
+pick_bot_angled:
+    modi r8, r8, 2              ; 0 or 1 (angled top/bottom only)
+    beqz r8, pick_bot_top
+    bra  pick_bot_bot
+
 pick_bot_top:
     leti r9, 1                  ; Aim top -> returns angled UP (-1)
     bra  set_bot_offset
 
 pick_bot_bot:
-    leti r9, 7                  ; Aim bottom -> returns angled DOWN (+1)
+    leti r9, 8                  ; Aim bottom -> returns angled DOWN (+1)
 
 set_bot_offset:
     store [bot_target_offset], r9
